@@ -72,6 +72,7 @@ select{flex:1;min-width:140px;font:inherit;color:var(--tx);background:var(--card
   <button class="s" id="exp">💾 Exportar</button>
   <button class="s" id="imp">📂 Importar</button>
   <button class="s" id="ayuda">❓ Ayuda</button>
+  <button class="s" id="base">🏁 Punto de partida</button>
   <input type="file" id="file" accept=".json,application/json" hidden>
   <span class="st" id="st"></span>
 </div>
@@ -108,7 +109,7 @@ function push(){if(!user||!db)return;clearTimeout(timer);setSt("☁️ Guardando
     .then(function(){setSt("☁️ Sincronizado")}).catch(function(){setSt("⚠️ Sin conexión")})},700)}
 function mergeL(l,a){var m={};(l||[]).forEach(function(x){m[x.id]=x});
   (Array.isArray(a)?a:[]).forEach(function(x){if(!x||typeof x.id!=="string"||typeof x.name!=="string")return;
-    var y=m[x.id];if(!y||(x.t||0)>(y.t||0))m[x.id]={id:x.id,name:x.name,link:x.link||"",ref:x.ref||"",c:x.c||0,t:x.t||0,done:!!x.done,del:!!x.del}});
+    var y=m[x.id];if(!y||(x.t||0)>(y.t||0))m[x.id]={id:x.id,name:x.name,link:x.link||"",ref:x.ref||"",ruta:x.ruta||"",c:x.c||0,t:x.t||0,done:!!x.done,del:!!x.del}});
   return Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return (b.c||0)-(a.c||0)})}
 function merge(a){items=mergeL(items,a)}
 function list(){return cur==="me"?items:(shared[cur]?shared[cur].items:[])}
@@ -127,6 +128,11 @@ function thumb(l){var c=coords(l);if(!c)return null;
   im.style.cssText="position:absolute;left:"+L+"px;top:"+T+"px;width:256px;height:256px";
   var p=el("span","pin2","📍");p.style.left=(L+px)+"px";p.style.top=(T+py)+"px";
   d.appendChild(im);d.appendChild(p);d.appendChild(el("span","att","© OpenStreetMap"));return d}
+function baseRuta(){try{return localStorage.getItem("lugares_base")||""}catch(e){return ""}}
+function rutaUrl(it){if(it.ruta&&it.ruta.trim())return it.ruta.trim();
+  var c=coords(it.link);if(!c)return null;
+  var u="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+c[0].toFixed(6)+","+c[1].toFixed(6),b=baseRuta();
+  if(b)u+="&origin="+encodeURIComponent(b);return u}
 function abrir(l){l=(l||"").trim();if(!l)return;var cc=l.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);if(cc)l="https://www.google.com/maps?q="+cc[1]+","+cc[2];if(!/^[a-z][a-z0-9+.-]*:/i.test(l))l="https://"+l;window.open(l,"_blank","noopener")}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function btn(c,x,f){var b=el("button",c,x);b.onclick=f;return b}
@@ -145,14 +151,16 @@ function render(){
     if(openBox[it.id]||(!it.link&&!it.done)){
       var tl=el("textarea");tl.placeholder="Pega aquí el link de Google Maps";tl.value=it.link||"";
       var tr=el("textarea");tr.placeholder="Referencia escrita (ej: frente al parque, 2.º piso, local 5)";tr.value=it.ref||"";
+      var tu=el("textarea");tu.placeholder="Link de la mejor ruta (opcional): pega aquí la ruta de Google Maps";tu.value=it.ruta||"";
       var r=el("div","acts");
       r.appendChild(btn("s","📋 Pegar link",function(){readClip(function(t){tl.value=t})}));
-      r.appendChild(btn("","Guardar y ocultar",function(){it=cur_it(it.id)||it;it.link=tl.value;it.ref=tr.value;it.done=true;it.t=Date.now();delete openBox[it.id];anim[it.id]="ok";save();render();toast("Guardado")}));
-      card.appendChild(tl);card.appendChild(tr);card.appendChild(r);
+      r.appendChild(btn("","Guardar y ocultar",function(){it=cur_it(it.id)||it;it.link=tl.value;it.ref=tr.value;it.ruta=tu.value;it.done=true;it.t=Date.now();delete openBox[it.id];anim[it.id]="ok";save();render();toast("Guardado")}));
+      card.appendChild(tl);card.appendChild(tr);card.appendChild(tu);card.appendChild(r);
     }else{
       var a=el("div","acts");
       if(it.link)a.appendChild(btn("","Abrir en Maps",function(){abrir(it.link)}));
-      a.appendChild(btn("s","Editar link y referencia",function(){openBox[it.id]=true;render()}));
+      if(rutaUrl(it))a.appendChild(btn("","🧭 Mejor ruta",function(){abrir(rutaUrl(it))}));
+      a.appendChild(btn("s","Editar link, ruta y referencia",function(){openBox[it.id]=true;render()}));
       card.appendChild(a);
     }
     var m=el("div","acts");
@@ -163,7 +171,7 @@ function render(){
 }
 var inp=$("nuevo");
 function add(){var n=inp.value;if(!n.length){toast("Escribe un nombre");return}
-  var now=Date.now(),it={id:uid(),name:n,link:"",ref:"",c:now,t:now};
+  var now=Date.now(),it={id:uid(),name:n,link:"",ref:"",ruta:"",c:now,t:now};
   list().unshift(it);anim[it.id]="pop";openBox[it.id]=true;inp.value="";$("buscar").value="";save();render();
   var ta=document.querySelector("textarea");if(ta)ta.focus()}
 $("agregar").onclick=add;
@@ -225,14 +233,15 @@ function start(){firebase.initializeApp(FB);db=firebase.firestore();
     if(u){setSt("☁️ Sincronizando…");db.collection("users").doc(u.uid).get().then(function(d){if(d.exists)merge(d.data().items);var c=cur;cur="me";save();cur=c;render()}).catch(function(){setSt("⚠️ Sin conexión")});listen()}
     else{if(unsub){unsub();unsub=null}shared={};cur="me";picked=false;buildSel();render()}})}
 // Tutorial
-var TS=[["📍","Bienvenido","Aquí guardas lugares con su link de Google Maps oculto.\nTe muestro cómo en 7 pasos."],
+var TS=[["📍","Bienvenido","Aquí guardas lugares con su link de Google Maps oculto.\nTe muestro cómo en 8 pasos."],
 ["✍️","1. Agrega un nombre","Escribe el nombre del lugar arriba y toca Agregar.\nCon 📋 puedes pegar un texto que ya copiaste."],
 ["🔗","2. Pega el link","En Google Maps toca Compartir → Copiar enlace.\nVuelve aquí y toca 📋 Pegar link."],
 ["📝","3. Escribe una referencia","Anota dónde queda: “frente al parque”, “2.º piso”, etc.\nEs opcional y también se puede buscar."],
 ["🙈","4. Guardar y ocultar","Toca Guardar y ocultar: el link desaparece pero queda vinculado.\nToca el nombre para abrirlo en Maps."],
 ["🔍","5. Buscar y editar","Usa la lupa para filtrar por nombre o referencia.\nCada lugar se puede editar o borrar."],
 ["☁️","6. No pierdas nada","💾 Exportar guarda un respaldo en un archivo.\n☁️ Iniciar con Google guarda tus lugares en la nube."],
-["👥","7. Listas compartidas","Inicia sesión con Google, toca ➕ Lista compartida y luego 👥 Miembros para invitar por correo.\nTodos los invitados ven y editan los mismos lugares."]];
+["👥","7. Listas compartidas","Inicia sesión con Google, toca ➕ Lista compartida y luego 👥 Miembros para invitar por correo.\nTodos los invitados ven y editan los mismos lugares."],
+["🧭","8. Mejor ruta","Toca 🧭 Mejor ruta en un lugar para ver el camino en Google Maps.\nCon 🏁 Punto de partida eliges desde dónde sale la ruta."]];
 var ti=0;
 function showT(){var s=TS[ti];$("tIc").textContent=s[0];$("tTi").textContent=s[1];$("tTx").textContent=s[2];
   $("tDots").innerHTML=TS.map(function(_,i){return '<i class="'+(i===ti?"a":"")+'"></i>'}).join("");
@@ -243,6 +252,10 @@ function closeT(){$("tut").classList.remove("on");try{localStorage.setItem("luga
 $("tNx").onclick=function(){if(ti<TS.length-1){ti++;showT()}else closeT()};
 $("tPr").onclick=function(){if(ti>0){ti--;showT()}};
 $("tSk").onclick=closeT;$("ayuda").onclick=openT;
+$("base").onclick=function(){var v=prompt("Punto de partida de las rutas.\nEscribe una dirección, coordenadas o pega un link con coordenadas.\nDéjalo vacío para partir desde la ubicación actual de quien abra la ruta.",baseRuta());
+  if(v===null)return;v=v.trim();var c=coords(v);if(c)v=c[0].toFixed(6)+","+c[1].toFixed(6);
+  try{if(v)localStorage.setItem("lugares_base",v);else localStorage.removeItem("lugares_base")}catch(e){}
+  toast(v?"Punto de partida guardado":"Se usará tu ubicación actual")};
 var v=null;try{v=localStorage.getItem("lugares_tut")}catch(e){}if(!v)openT();
 load();render();ui();initCloud();
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){})}
