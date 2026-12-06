@@ -48,6 +48,11 @@ select{flex:1;min-width:140px;font:inherit;color:var(--tx);background:var(--card
 @keyframes out{to{opacity:0;transform:translateX(40px)}}
 @keyframes sp{0%{transform:translateY(-40px);opacity:0}50%{transform:translateY(0);opacity:1}70%{transform:translateY(-14px)}100%{transform:translateY(0)}}
 @keyframes fi{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.6)}50%{box-shadow:0 0 0 9px rgba(245,158,11,0)}}
+@keyframes alertin{0%{transform:scale(.92);opacity:.3}40%{transform:scale(1.04);opacity:1}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}100%{transform:none}}
+.card.ret{border:2px solid #f59e0b;background:rgba(245,158,11,.13);animation:glow 1.8s ease-in-out infinite}
+.card.ret.alert{animation:alertin .8s ease both,glow 1.8s ease-in-out .8s infinite}
+.retb{font-weight:700;color:#d97706;padding:2px 6px 0;white-space:pre-wrap;word-break:break-word}
 .card.pop{animation:pop .45s ease both}
 .card.ok{animation:ok .7s ease-out}
 .card.out{animation:out .26s ease forwards}
@@ -109,7 +114,7 @@ function push(){if(!user||!db)return;clearTimeout(timer);setSt("☁️ Guardando
     .then(function(){setSt("☁️ Sincronizado")}).catch(function(){setSt("⚠️ Sin conexión")})},700)}
 function mergeL(l,a){var m={};(l||[]).forEach(function(x){m[x.id]=x});
   (Array.isArray(a)?a:[]).forEach(function(x){if(!x||typeof x.id!=="string"||typeof x.name!=="string")return;
-    var y=m[x.id];if(!y||(x.t||0)>(y.t||0))m[x.id]={id:x.id,name:x.name,link:x.link||"",ref:x.ref||"",ruta:x.ruta||"",c:x.c||0,t:x.t||0,done:!!x.done,del:!!x.del}});
+    var y=m[x.id];if(!y||(x.t||0)>(y.t||0))m[x.id]={id:x.id,name:x.name,link:x.link||"",ref:x.ref||"",ruta:x.ruta||"",ret:!!x.ret,retNota:x.retNota||"",c:x.c||0,t:x.t||0,done:!!x.done,del:!!x.del}});
   return Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return (b.c||0)-(a.c||0)})}
 function merge(a){items=mergeL(items,a)}
 function list(){return cur==="me"?items:(shared[cur]?shared[cur].items:[])}
@@ -143,9 +148,11 @@ function render(){
   var vis=act.filter(function(x){return !q||norm(x.name+" "+x.ref).indexOf(q)!==-1});
   if(!act.length){c.innerHTML='<p class="empty">Aún no hay nombres. Agrega el primero arriba.</p>';return}
   if(!vis.length){c.innerHTML='<p class="empty">Nada coincide con la búsqueda.</p>';return}
+  vis.sort(function(a,b){return (b.ret?1:0)-(a.ret?1:0)});
   vis.forEach(function(it){
-    var card=el("div","card"+(anim[it.id]?" "+anim[it.id]:""));delete anim[it.id];
+    var card=el("div","card"+(it.ret?" ret":"")+(anim[it.id]?" "+anim[it.id]:""));delete anim[it.id];
     card.appendChild(btn("nm"+(it.link?" on":""),(it.link?"📍 ":"")+it.name,function(){if(it.link)abrir(it.link);else{openBox[it.id]=true;render()}}));
+    if(it.ret)card.appendChild(el("div","retb","📦 POR RETIRAR"+(it.retNota?": "+it.retNota:"")));
     if(it.ref)card.appendChild(el("div","ref","📝 "+it.ref));
     var th=thumb(it.link);if(th)card.appendChild(th);
     if(openBox[it.id]||(!it.link&&!it.done)){
@@ -160,6 +167,8 @@ function render(){
       var a=el("div","acts");
       if(it.link)a.appendChild(btn("","Abrir en Maps",function(){abrir(it.link)}));
       if(rutaUrl(it))a.appendChild(btn("","🧭 Mejor ruta",function(){abrir(rutaUrl(it))}));
+      if(it.ret)a.appendChild(btn("","✅ Ya se retiró",function(){it=cur_it(it.id)||it;it.ret=false;it.retNota="";it.t=Date.now();save();render();toast("Retiro completado")}));
+      else a.appendChild(btn("s","📦 Hay que retirar",function(){it=cur_it(it.id)||it;var n=prompt("¿Qué hay que retirar? (opcional)","");if(n===null)return;it.ret=true;it.retNota=n.trim();it.t=Date.now();anim[it.id]="alert";save();render();toast("📦 Marcado para retirar")}));
       a.appendChild(btn("s","Editar link, ruta y referencia",function(){openBox[it.id]=true;render()}));
       card.appendChild(a);
     }
@@ -197,14 +206,17 @@ $("cuenta").onclick=function(){
     }else alert("Error: "+c+"\nCopia este código y envíaselo a Claude.")})};
 // Listas compartidas
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function nret(l){return (l||[]).filter(function(x){return x.ret&&!x.del}).length}
+function alertRet(k,x){if(k===cur)anim[x.id]="alert";toast("📦 Retiro pendiente: "+x.name);try{if(navigator.vibrate)navigator.vibrate([200,100,200])}catch(e){}}
 function sk(){return Object.keys(shared).sort(function(a,b){return shared[a].name.localeCompare(shared[b].name)})}
 function buildSel(){var s=$("sel"),h='';
-  sk().forEach(function(k){h+='<option value="'+k+'">👥 '+esc(shared[k].name)+'</option>'});h+='<option value="me">👤 Mis lugares (privada)</option>';
+  sk().forEach(function(k){h+='<option value="'+k+'">👥 '+esc(shared[k].name)+(nret(shared[k].items)?' 📦'+nret(shared[k].items):'')+'</option>'});h+='<option value="me">👤 Mis lugares (privada)'+(nret(items)?' 📦'+nret(items):'')+'</option>';
   s.innerHTML=h;s.value=cur;$("comp").style.display=user?"flex":"none";$("inv").style.display=cur==="me"?"none":""}
 function refresh(){var a=document.activeElement;if(a&&$("lista").contains(a)&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"))return;render()}
 function listen(){if(unsub)unsub();var em=(user.email||"").toLowerCase();
   unsub=db.collection("listas").where("emails","array-contains",em).onSnapshot(function(s){
     var n={};s.forEach(function(d){var v=d.data(),o=shared[d.id];n[d.id]={id:d.id,name:v.name||"Lista",owner:v.owner,emails:v.emails||[],items:mergeL(o?o.items:[],v.items)}});
+    Object.keys(n).forEach(function(k){var o=shared[k];if(!o)return;n[k].items.forEach(function(x){if(x.ret&&!x.del){var p=o.items.filter(function(y){return y.id===x.id})[0];if(!p||!p.ret)alertRet(k,x)}})});
     shared=n;if(!picked){picked=true;var ks=sk();if(ks.length)cur=ks[0]}if(pend&&shared[pend]){cur=pend;pend=null}if(cur!=="me"&&!shared[cur])cur="me";
     buildSel();refresh()},function(){setSt("⚠️ Sin conexión a las listas")})}
 function pushS(id){if(!shared[id]||!db)return;clearTimeout(stim[id]);setSt("☁️ Guardando…");
@@ -233,7 +245,7 @@ function start(){firebase.initializeApp(FB);db=firebase.firestore();
     if(u){setSt("☁️ Sincronizando…");db.collection("users").doc(u.uid).get().then(function(d){if(d.exists)merge(d.data().items);var c=cur;cur="me";save();cur=c;render()}).catch(function(){setSt("⚠️ Sin conexión")});listen()}
     else{if(unsub){unsub();unsub=null}shared={};cur="me";picked=false;buildSel();render()}})}
 // Tutorial
-var TS=[["📍","Bienvenido","Aquí guardas lugares con su link de Google Maps oculto.\nTe muestro cómo en 8 pasos."],
+var TS=[["📍","Bienvenido","Aquí guardas lugares con su link de Google Maps oculto.\nTe muestro cómo en 9 pasos."],
 ["✍️","1. Agrega un nombre","Escribe el nombre del lugar arriba y toca Agregar.\nCon 📋 puedes pegar un texto que ya copiaste."],
 ["🔗","2. Pega el link","En Google Maps toca Compartir → Copiar enlace.\nVuelve aquí y toca 📋 Pegar link."],
 ["📝","3. Escribe una referencia","Anota dónde queda: “frente al parque”, “2.º piso”, etc.\nEs opcional y también se puede buscar."],
@@ -241,7 +253,8 @@ var TS=[["📍","Bienvenido","Aquí guardas lugares con su link de Google Maps o
 ["🔍","5. Buscar y editar","Usa la lupa para filtrar por nombre o referencia.\nCada lugar se puede editar o borrar."],
 ["☁️","6. No pierdas nada","💾 Exportar guarda un respaldo en un archivo.\n☁️ Iniciar con Google guarda tus lugares en la nube."],
 ["👥","7. Listas compartidas","Inicia sesión con Google, toca ➕ Lista compartida y luego 👥 Miembros para invitar por correo.\nTodos los invitados ven y editan los mismos lugares."],
-["🧭","8. Mejor ruta","Toca 🧭 Mejor ruta en un lugar para ver el camino en Google Maps.\nCon 🏁 Punto de partida eliges desde dónde sale la ruta."]];
+["🧭","8. Mejor ruta","Toca 🧭 Mejor ruta en un lugar para ver el camino en Google Maps.\nCon 🏁 Punto de partida eliges desde dónde sale la ruta."],
+["📦","9. Retiros pendientes","Toca 📦 Hay que retirar en un lugar: se resalta y sube al inicio para todas las cuentas de la lista.\nCuando se recoja, toca ✅ Ya se retiró."]];
 var ti=0;
 function showT(){var s=TS[ti];$("tIc").textContent=s[0];$("tTi").textContent=s[1];$("tTx").textContent=s[2];
   $("tDots").innerHTML=TS.map(function(_,i){return '<i class="'+(i===ti?"a":"")+'"></i>'}).join("");
