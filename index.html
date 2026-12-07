@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <meta name="theme-color" content="#1a73e8">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -35,6 +36,16 @@ button.d{background:transparent;color:var(--danger);border:1px solid var(--bd)}
 .srch input:focus{outline:2px solid var(--pri)}
 .addbox{background:var(--card);border:1px solid var(--bd);border-left:4px solid var(--pri);border-radius:14px;padding:10px 12px}
 .addbox .lbl{font-size:13px;font-weight:600;color:var(--pri);margin-bottom:8px}
+.ov{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:14px}
+.ov.on{display:flex}
+.bx2{background:var(--bg);border-radius:18px;max-width:480px;width:100%;max-height:88vh;overflow:auto;padding:16px}
+.bx2 h2{margin:0 0 6px;font-size:20px}
+.nm2{font-weight:600;padding:4px 6px;word-break:break-word}
+#mapa{height:52vh;border-radius:12px;margin-bottom:8px}
+.mk{font-size:30px;line-height:36px;text-align:center;background:none;border:0}
+#shareBar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:#0b8043;color:#fff;border-radius:14px;padding:10px 12px;display:none;align-items:center;justify-content:space-between;gap:10px;z-index:30}
+#shareBar.on{display:flex}
+#shareBar button{background:#fff;color:#0b8043;padding:8px 12px}
 .mini{position:relative;width:220px;max-width:100%;height:110px;overflow:hidden;border-radius:10px;margin:8px 6px 0;background:#e5e7eb;cursor:pointer}
 .pin2{position:absolute;transform:translate(-50%,-90%);font-size:22px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
 .att{position:absolute;right:3px;bottom:2px;font-size:9px;background:rgba(255,255,255,.78);color:#333;padding:0 3px;border-radius:3px}
@@ -81,7 +92,7 @@ select{flex:1;min-width:140px;font:inherit;color:var(--tx);background:var(--card
   <input type="file" id="file" accept=".json,application/json" hidden>
   <span class="st" id="st"></span>
 </div>
-<div class="bar" id="comp" style="display:none"><select id="sel"></select><button class="s" id="nueva">➕ Lista compartida</button><button class="s" id="inv">👥 Miembros</button></div>
+<div class="bar" id="comp" style="display:none"><select id="sel"></select><button class="s" id="nueva">➕ Lista compartida</button><button class="s" id="inv">👥 Miembros</button><button class="s" id="segbtn">📡 Seguimiento</button></div>
 <div class="srch"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L21 21"/></svg><input id="buscar" type="search" placeholder="Buscar por nombre o referencia…" autocomplete="off"></div>
 <div class="addbox"><div class="lbl">➕ Nuevo lugar</div>
 <div class="row">
@@ -93,6 +104,13 @@ select{flex:1;min-width:140px;font:inherit;color:var(--tx);background:var(--card
 <p class="hint">Toca un nombre para abrir su link en Google Maps. Los links quedan ocultos.</p>
 </main>
 <div id="tut"><div class="bx" id="tBx"><div class="ic" id="tIc"></div><h2 id="tTi"></h2><p id="tTx"></p><div class="dots" id="tDots"></div><div class="row"><button class="s" id="tSk">Saltar</button><button class="s" id="tPr">Atrás</button><button id="tNx">Siguiente</button></div></div></div>
+<div class="ov" id="seg"><div class="bx2"><h2>📡 Seguimiento en vivo</h2>
+<p class="hint">Solo ves la ubicación de quien aceptó, y únicamente mientras esa persona decide compartirla. Cada quien puede detenerlo o revocarlo cuando quiera.</p>
+<div id="segLista"></div>
+<div class="acts"><button id="segPedir">➕ Pedir ubicación a un motorizado</button><button class="s" id="segCerrar">Cerrar</button></div></div></div>
+<div class="ov" id="mapov"><div class="bx2"><div id="mapa"></div><div class="ref" id="mapInfo"></div>
+<div class="acts"><button class="s" id="mapGm">Abrir en Google Maps</button><button class="s" id="mapCerrar">Cerrar</button></div></div></div>
+<div id="shareBar"><span>📡 Compartiendo tu ubicación</span><button id="stopShare">Detener</button></div>
 <div class="toast" id="toast"></div>
 <script src="config.js"></script>
 <script>
@@ -100,7 +118,7 @@ select{flex:1;min-width:140px;font:inherit;color:var(--tx);background:var(--card
 // ===== Los datos de Firebase ahora van en el archivo config.js =====
 var FB=window.FB_CONFIG||{apiKey:""};
 // ======================================================================
-var KEY="lugares_v1",items=[],mem=null,user=null,db=null,timer=null,openBox={},anim={},cur="me",shared={},unsub=null,pend=null,stim={},picked=false;
+var KEY="lugares_v1",items=[],mem=null,user=null,db=null,timer=null,openBox={},anim={},cur="me",shared={},unsub=null,pend=null,stim={},picked=false,dirty={},CU="",segs={},unsubS=null,sharing=false,watch=null,lastP=null,lastW=0,wl=null,LM=null,lmk=null,mapSeg=null,tokC={t:"",e:0},NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
 var $=function(i){return document.getElementById(i)};
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("show");setTimeout(function(){e.classList.remove("show")},2000)}
 function setSt(t){$("st").textContent=t}
@@ -111,7 +129,7 @@ function load(){try{var r=localStorage.getItem(KEY);if(r)items=JSON.parse(r)||[]
 function save(){if(cur!=="me"){pushS(cur);return}mem=items;try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}push()}
 function push(){if(!user||!db)return;clearTimeout(timer);setSt("☁️ Guardando…");
   timer=setTimeout(function(){db.collection("users").doc(user.uid).set({items:items,t:Date.now()})
-    .then(function(){setSt("☁️ Sincronizado")}).catch(function(){setSt("⚠️ Sin conexión")})},700)}
+    .then(function(){setSt("☁️ Sincronizado")}).catch(function(){setSt("⚠️ Sin conexión")})},400)}
 function mergeL(l,a){var m={};(l||[]).forEach(function(x){m[x.id]=x});
   (Array.isArray(a)?a:[]).forEach(function(x){if(!x||typeof x.id!=="string"||typeof x.name!=="string")return;
     var y=m[x.id];if(!y||(x.t||0)>(y.t||0))m[x.id]={id:x.id,name:x.name,link:x.link||"",ref:x.ref||"",ruta:x.ruta||"",ret:!!x.ret,retNota:x.retNota||"",c:x.c||0,t:x.t||0,done:!!x.done,del:!!x.del}});
@@ -119,7 +137,8 @@ function mergeL(l,a){var m={};(l||[]).forEach(function(x){m[x.id]=x});
 function merge(a){items=mergeL(items,a)}
 function list(){return cur==="me"?items:(shared[cur]?shared[cur].items:[])}
 function cur_it(id){return list().filter(function(x){return x.id===id})[0]}
-function readClip(cb){if(navigator.clipboard&&navigator.clipboard.readText)navigator.clipboard.readText().then(cb).catch(function(){toast("Mantén pulsado en el cuadro y elige Pegar")});else toast("Mantén pulsado en el cuadro y elige Pegar")}
+function readClip(cb){if(NATIVE&&Capacitor.Plugins.Clipboard){Capacitor.Plugins.Clipboard.read().then(function(r){cb(r.value||"")}).catch(function(){toast("Mantén pulsado en el cuadro y elige Pegar")});return}
+  if(navigator.clipboard&&navigator.clipboard.readText)navigator.clipboard.readText().then(cb).catch(function(){toast("Mantén pulsado en el cuadro y elige Pegar")});else toast("Mantén pulsado en el cuadro y elige Pegar")}
 function coords(l){l=l||"";try{l=decodeURIComponent(l)}catch(e){}
   var m=l.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||l.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||l.match(/[?&](?:q|ll|query|center|destination)=(-?\d+\.\d+)[,+ ]+(-?\d+\.\d+)/)||l.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/);
   if(!m)return null;var a=parseFloat(m[1]),b=parseFloat(m[2]);return Math.abs(a)<=85&&Math.abs(b)<=180?[a,b]:null}
@@ -188,7 +207,8 @@ inp.addEventListener("keydown",function(e){if(e.key==="Enter")add()});
 $("pegarNombre").onclick=function(){readClip(function(t){inp.value=t})};
 $("buscar").addEventListener("input",render);
 // Respaldo en archivo
-$("exp").onclick=function(){var b=new Blob([JSON.stringify(list().filter(function(x){return !x.del}))],{type:"application/json"});
+$("exp").onclick=function(){if(NATIVE&&Capacitor.Plugins.Filesystem&&Capacitor.Plugins.Share){var js=JSON.stringify(list().filter(function(x){return !x.del}));Capacitor.Plugins.Filesystem.writeFile({path:"lugares-respaldo.json",data:js,directory:"CACHE",encoding:"utf8"}).then(function(r){return Capacitor.Plugins.Share.share({title:"Respaldo de Mis Lugares",url:r.uri})}).catch(function(){toast("No se pudo exportar")});return}
+  var b=new Blob([JSON.stringify(list().filter(function(x){return !x.del}))],{type:"application/json"});
   var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="lugares-respaldo.json";document.body.appendChild(a);a.click();a.remove();toast("Respaldo descargado")};
 $("imp").onclick=function(){$("file").click()};
 $("file").onchange=function(){var f=this.files[0];if(!f)return;var r=new FileReader();
@@ -198,8 +218,9 @@ function ui(){$("cuenta").textContent=user?"☁️ "+(user.email||"Cuenta")+" ·
 $("cuenta").onclick=function(){
   if(!FB.apiKey){alert("La nube aún no está configurada. Falta pegar los datos de Firebase en el archivo index.html.");return}
   if(!db){toast("Cargando… intenta de nuevo");return}
-  if(user){if(confirm("¿Cerrar sesión? Tus lugares seguirán en la nube."))firebase.auth().signOut();return}
+  if(user){if(confirm("¿Cerrar sesión? Tus lugares seguirán en la nube."))stopShare();firebase.auth().signOut();try{if(NATIVE&&Capacitor.Plugins.FirebaseAuthentication)Capacitor.Plugins.FirebaseAuthentication.signOut()}catch(e){};return}
   var au=firebase.auth(),pr=new firebase.auth.GoogleAuthProvider();
+  if(NATIVE&&Capacitor.Plugins.FirebaseAuthentication){Capacitor.Plugins.FirebaseAuthentication.signInWithGoogle().then(function(r){var t=r&&r.credential&&r.credential.idToken;if(!t)throw new Error("sin token");return au.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(t))}).catch(function(e){alert("Error: "+((e&&(e.code||e.message))||"desconocido"))});return}
   au.signInWithPopup(pr).catch(function(e){var c=(e&&e.code)||"desconocido";
     if(c==="auth/popup-blocked"||c==="auth/popup-closed-by-user"||c==="auth/cancelled-popup-request"||c==="auth/operation-not-supported-in-this-environment"){
       if(confirm("Dentro de la app Android bloquea este inicio de sesión. ¿Abrir Chrome para iniciar sesión? Después cierra esta app del todo y ábrela de nuevo.")){location.href="intent://"+location.host+location.pathname+"#Intent;scheme=https;package=com.android.chrome;end"}
@@ -211,18 +232,24 @@ function alertRet(k,x){if(k===cur)anim[x.id]="alert";toast("📦 Retiro pendient
 function sk(){return Object.keys(shared).sort(function(a,b){return shared[a].name.localeCompare(shared[b].name)})}
 function buildSel(){var s=$("sel"),h='';
   sk().forEach(function(k){h+='<option value="'+k+'">👥 '+esc(shared[k].name)+(nret(shared[k].items)?' 📦'+nret(shared[k].items):'')+'</option>'});h+='<option value="me">👤 Mis lugares (privada)'+(nret(items)?' 📦'+nret(items):'')+'</option>';
-  s.innerHTML=h;s.value=cur;$("comp").style.display=user?"flex":"none";$("inv").style.display=cur==="me"?"none":""}
+  s.innerHTML=h;s.value=cur;$("comp").style.display=(user||Object.keys(shared).length)?"flex":"none";$("inv").style.display=cur==="me"?"none":""}
 function refresh(){var a=document.activeElement;if(a&&$("lista").contains(a)&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"))return;render()}
 function listen(){if(unsub)unsub();var em=(user.email||"").toLowerCase();
   unsub=db.collection("listas").where("emails","array-contains",em).onSnapshot(function(s){
     var n={};s.forEach(function(d){var v=d.data(),o=shared[d.id];n[d.id]={id:d.id,name:v.name||"Lista",owner:v.owner,emails:v.emails||[],items:mergeL(o?o.items:[],v.items)}});
     Object.keys(n).forEach(function(k){var o=shared[k];if(!o)return;n[k].items.forEach(function(x){if(x.ret&&!x.del){var p=o.items.filter(function(y){return y.id===x.id})[0];if(!p||!p.ret)alertRet(k,x)}})});
     shared=n;if(!picked){picked=true;var ks=sk();if(ks.length)cur=ks[0]}if(pend&&shared[pend]){cur=pend;pend=null}if(cur!=="me"&&!shared[cur])cur="me";
-    buildSel();refresh()},function(){setSt("⚠️ Sin conexión a las listas")})}
-function pushS(id){if(!shared[id]||!db)return;clearTimeout(stim[id]);setSt("☁️ Guardando…");
-  stim[id]=setTimeout(function(){var r=db.collection("listas").doc(id);
-    db.runTransaction(function(t){return t.get(r).then(function(d){var m=mergeL(shared[id]?shared[id].items:[],d.exists?d.data().items:[]);t.update(r,{items:m,t:Date.now()})})})
-    .then(function(){setSt("☁️ Sincronizado")}).catch(function(){setSt("⚠️ Sin conexión")})},600)}
+    cacheS();buildSel();refresh();flushAll()},function(){setSt("⚠️ Sin conexión a las listas")})}
+function cacheS(){try{localStorage.setItem("lugares_sh",JSON.stringify({u:CU,s:shared,d:dirty}))}catch(e){}}
+function loadCache(){try{var c=JSON.parse(localStorage.getItem("lugares_sh")||"null");if(c&&c.s){shared=c.s;dirty=c.d||{};CU=c.u||"";var ks=sk();if(ks.length)cur=ks[0]}}catch(e){}}
+function pushS(id){if(!shared[id])return;dirty[id]=1;cacheS();clearTimeout(stim[id]);setSt("☁️ Guardando…");stim[id]=setTimeout(function(){flush(id)},300)}
+function flush(id){if(!dirty[id])return;if(!db||!user||!navigator.onLine){setSt("📴 Sin conexión: se guardará al volver");return}
+  var r=db.collection("listas").doc(id);
+  db.runTransaction(function(t){return t.get(r).then(function(d){var m=mergeL(shared[id]?shared[id].items:[],d.exists?d.data().items:[]);t.update(r,{items:m,t:Date.now()})})})
+    .then(function(){delete dirty[id];cacheS();setSt("☁️ Sincronizado")})
+    .catch(function(e){if(e&&e.code==="not-found"){delete dirty[id];cacheS();return}setSt("⚠️ Sin conexión: reintentando");setTimeout(function(){flush(id)},10000)})}
+function flushAll(){Object.keys(dirty).forEach(flush)}
+window.addEventListener("online",function(){if(!db)initCloud();else flushAll()});
 $("sel").onchange=function(){cur=this.value;$("buscar").value="";buildSel();render();setSt("")};
 $("nueva").onclick=function(){if(!user||!db)return;var n=prompt("Nombre de la nueva lista compartida");if(!n)return;
   db.collection("listas").add({name:n,owner:user.uid,emails:[(user.email||"").toLowerCase()],items:[],t:Date.now()})
@@ -236,16 +263,100 @@ $("inv").onclick=function(){var s=shared[cur];if(!s)return;var own=s.owner===use
   else if(v.indexOf("@")>0)p=r.update({emails:F.arrayUnion(v.toLowerCase())});
   else{toast("Escribe un correo válido");return}
   p.then(function(){toast("Listo")}).catch(function(){toast("No se pudo")})};
-function loadJs(u,cb){var s=document.createElement("script");s.src=u;s.onload=cb;document.head.appendChild(s)}
-function initCloud(){if(!FB.apiKey||!navigator.onLine&&false)return;
+// Seguimiento en tiempo real (siempre con permiso)
+function myEm(){return ((user&&user.email)||"").toLowerCase()}
+function ago(t){var s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?"hace "+s+" s":s<3600?"hace "+Math.round(s/60)+" min":"hace "+Math.round(s/3600)+" h"}
+function sv(){return Object.keys(segs).map(function(k){return segs[k]})}
+function riderDocs(){return sv().filter(function(s){return s.riderEmail===myEm()&&s.status==="aceptado"})}
+function segRef(id){return db.collection("seguimientos").doc(id)}
+function listenS(){if(unsubS)unsubS();
+  unsubS=db.collection("seguimientos").where("emails","array-contains",myEm()).onSnapshot(function(q){var n={};q.forEach(function(d){var o=d.data();o.id=d.id;n[d.id]=o});segs=n;segUI();if(mapSeg)updMap(false)},function(){setSt("⚠️ Sin conexión al seguimiento")})}
+function segUI(){var p=sv().filter(function(s){return s.riderEmail===myEm()&&s.status==="pendiente"}).length;
+  $("segbtn").textContent="📡 Seguimiento"+(p?" ("+p+")":"");
+  if(sharing&&!riderDocs().length)stopShare();
+  if($("seg").classList.contains("on"))renderSeg()}
+function renderSeg(){var c=$("segLista");c.innerHTML="";var l=sv().sort(function(a,b){return (b.t||0)-(a.t||0)});
+  if(riderDocs().length){var b=el("div","acts");
+    b.appendChild(btn(sharing?"d":"",sharing?"⏹ Dejar de compartir mi ubicación":"▶️ Compartir mi ubicación ahora",function(){if(sharing)stopShare();else startShare();renderSeg()}));c.appendChild(b)}
+  if(!l.length){c.appendChild(el("p","hint","Aún no hay solicitudes."));return}
+  l.forEach(function(s){var card=el("div","card"),a=el("div","acts");
+    if(s.requester===(user&&user.uid)){
+      card.appendChild(el("div","nm2","🏍️ "+(s.label||s.riderEmail)));
+      var live=s.sharing&&s.lat!=null,old=live&&Date.now()-(s.ts||0)>120000;
+      card.appendChild(el("div","ref",s.status==="pendiente"?"⏳ Esperando que acepte":s.status==="rechazado"?"🚫 No aceptó o revocó el permiso":old?"🟡 Sin señal reciente · última vez "+ago(s.ts):live?"🟢 Compartiendo · "+ago(s.ts):"⚪ Aceptó, pero no está compartiendo ahora"));
+      if(live)a.appendChild(btn("","🗺 Ver en vivo",function(){openMap(s.id)}));
+      a.appendChild(btn("d","🗑 Quitar",function(){if(confirm("¿Quitar este seguimiento?"))segRef(s.id).delete()}))}
+    else{
+      card.appendChild(el("div","nm2","👤 "+s.requesterEmail));
+      if(s.status==="pendiente"){card.appendChild(el("div","ref","Quiere ver tu ubicación en tiempo real, solo mientras tú la compartas."));
+        a.appendChild(btn("","Aceptar",function(){segRef(s.id).update({status:"aceptado",riderUid:user.uid})}));
+        a.appendChild(btn("s","Rechazar",function(){segRef(s.id).update({status:"rechazado"})}))}
+      else if(s.status==="aceptado"){card.appendChild(el("div","ref","Puede ver tu ubicación cuando tú pulsas “Compartir”."));
+        a.appendChild(btn("d","Revocar permiso",function(){var F=firebase.firestore.FieldValue;segRef(s.id).update({status:"rechazado",sharing:false,lat:F.delete(),lng:F.delete()})}))}
+      else{card.appendChild(el("div","ref","Rechazada."));a.appendChild(btn("d","🗑 Quitar",function(){segRef(s.id).delete()}))}}
+    card.appendChild(a);c.appendChild(card)})}
+$("segbtn").onclick=function(){$("seg").classList.add("on");renderSeg()};
+$("segCerrar").onclick=function(){$("seg").classList.remove("on")};
+$("segPedir").onclick=function(){if(!user||!db)return;
+  var e=prompt("Correo de Google del motorizado.\nRecibirá una solicitud y debe aceptarla.");if(!e)return;e=e.trim().toLowerCase();
+  if(e.indexOf("@")<1){toast("Correo no válido");return}if(e===myEm()){toast("Ese es tu propio correo");return}
+  var n=prompt("Nombre para identificarlo (opcional)","")||"";
+  db.collection("seguimientos").add({requester:user.uid,requesterEmail:myEm(),riderEmail:e,emails:[myEm(),e],label:n,status:"pendiente",sharing:false,t:Date.now()})
+    .then(function(){toast("Solicitud enviada")}).catch(function(){toast("No se pudo enviar")})};
+// Compartir mi ubicación (lo decide quien la comparte)
+function bgp(){return window.Capacitor&&(Capacitor.Plugins.BackgroundGeolocation||(Capacitor.registerPlugin&&Capacitor.registerPlugin("BackgroundGeolocation")))}
+function httpN(o){return Capacitor.Plugins.CapacitorHttp.request(o)}
+function getTok(){return new Promise(function(res,rej){if(tokC.t&&Date.now()<tokC.e)return res(tokC.t);
+  httpN({url:"https://securetoken.googleapis.com/v1/token?key="+FB.apiKey,method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},data:{grant_type:"refresh_token",refresh_token:user.refreshToken}})
+   .then(function(r){var d=r.data;if(typeof d==="string")d=JSON.parse(d);if(!d||!d.id_token)return rej(new Error("tok"));tokC={t:d.id_token,e:Date.now()+(parseInt(d.expires_in||"3600",10)-300)*1000};res(tokC.t)}).catch(rej)})}
+function fv(v){return typeof v==="boolean"?{booleanValue:v}:(typeof v==="number"&&v%1!==0)?{doubleValue:v}:{integerValue:String(Math.round(v))}}
+function restWrite(id,f,mask){if(!user)return;
+  getTok().then(function(t){var u="https://firestore.googleapis.com/v1/projects/"+FB.projectId+"/databases/(default)/documents/seguimientos/"+id+"?"+mask.map(function(m){return "updateMask.fieldPaths="+m}).join("&"),fl={};
+    Object.keys(f).forEach(function(k){fl[k]=fv(f[k])});
+    return httpN({url:u,method:"PATCH",headers:{"Content-Type":"application/json","Authorization":"Bearer "+t},data:{fields:fl}})})
+  .then(function(r){if(r&&r.status===401)tokC={t:"",e:0}}).catch(function(){})}
+function startShare(){if(!riderDocs().length){toast("Nadie te ha pedido ubicación");return}
+  if(NATIVE&&bgp()){sharing=true;$("shareBar").classList.add("on");
+    bgp().start({backgroundTitle:"Mis Lugares · compartiendo ubicación",backgroundMessage:"Tu ubicación se comparte con quien la pidió. Abre la app para detenerla.",requestPermissions:true,stale:false,distanceFilter:0},
+      function(l,e){if(e){if(e.code==="NOT_AUTHORIZED")toast("Falta el permiso de ubicación");stopShare();renderSeg();return}
+        if(l){lastP={coords:{latitude:l.latitude,longitude:l.longitude,accuracy:l.accuracy}};writeLoc(false)}}).catch(function(){toast("No se pudo iniciar la ubicación");stopShare()});
+    toast("Compartiendo. Puedes apagar la pantalla.");return}
+  if(!navigator.geolocation){toast("Este dispositivo no permite ubicación");return}
+  sharing=true;$("shareBar").classList.add("on");
+  watch=navigator.geolocation.watchPosition(function(p){lastP=p;writeLoc(false)},function(e){toast(e.code===1?"Permiso de ubicación denegado":"No se pudo obtener la ubicación");stopShare();renderSeg()},{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+  try{if(navigator.wakeLock)navigator.wakeLock.request("screen").then(function(l){wl=l}).catch(function(){})}catch(e){}
+  toast("En el navegador, mantén la app abierta mientras compartes")}
+function writeLoc(force){if(!lastP||!sharing)return;var now=Date.now();if(!force&&now-lastW<15000)return;lastW=now;var c=lastP.coords;
+  riderDocs().forEach(function(s){var f={sharing:true,lat:c.latitude,lng:c.longitude,acc:Math.round(c.accuracy||0),ts:now};
+    if(NATIVE)restWrite(s.id,f,["sharing","lat","lng","acc","ts"]);else segRef(s.id).update(f).catch(function(){})})}
+function stopShare(){var was=sharing;sharing=false;if(watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(watch);watch=null;
+  if(NATIVE&&bgp()){try{bgp().stop().catch(function(){})}catch(e){}}
+  if(wl){try{wl.release()}catch(e){}wl=null}$("shareBar").classList.remove("on");if(!was||!db)return;
+  riderDocs().forEach(function(s){if(NATIVE)restWrite(s.id,{sharing:false},["sharing","lat","lng"]);else{var F=firebase.firestore.FieldValue;segRef(s.id).update({sharing:false,lat:F.delete(),lng:F.delete()}).catch(function(){})}})}
+$("stopShare").onclick=function(){stopShare();if($("seg").classList.contains("on"))renderSeg()};
+document.addEventListener("visibilitychange",function(){if(sharing&&document.visibilityState==="visible"&&navigator.wakeLock)navigator.wakeLock.request("screen").then(function(l){wl=l}).catch(function(){})});
+setInterval(function(){if(sharing)writeLoc(true);if($("seg").classList.contains("on"))renderSeg();if(mapSeg)updInfo()},15000);
+// Mapa en vivo (Leaflet se carga solo al abrirlo)
+function loadLeaflet(cb){if(window.L)return cb();var c=document.createElement("link");c.rel="stylesheet";c.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";document.head.appendChild(c);loadJs("https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",cb)}
+function openMap(id){mapSeg=id;$("mapov").classList.add("on");loadLeaflet(function(){
+  if(!LM){LM=L.map("mapa").setView([0,0],2);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(LM)}
+  setTimeout(function(){LM.invalidateSize();updMap(true)},150)})}
+function updInfo(){var s=segs[mapSeg];$("mapInfo").textContent=!s?"":(s.sharing&&s.lat!=null?"🟢 "+(s.label||s.riderEmail)+" · "+ago(s.ts)+(Date.now()-(s.ts||0)>120000?" · sin señal reciente":""):"⚪ Dejó de compartir su ubicación")}
+function updMap(fit){var s=segs[mapSeg];updInfo();if(!LM||!s||s.lat==null)return;var ll=[s.lat,s.lng];
+  if(!lmk)lmk=L.marker(ll,{icon:L.divIcon({html:"🏍️",className:"mk",iconSize:[36,36],iconAnchor:[18,18]})}).addTo(LM);else lmk.setLatLng(ll);
+  if(fit)LM.setView(ll,16);else if(!LM.getBounds().contains(ll))LM.panTo(ll)}
+$("mapCerrar").onclick=function(){$("mapov").classList.remove("on");mapSeg=null};
+$("mapGm").onclick=function(){var s=segs[mapSeg];if(s&&s.lat!=null)abrir(s.lat.toFixed(6)+","+s.lng.toFixed(6))};
+function loadJs(u,cb){var s=document.createElement("script");s.src=u;s.onload=cb;s.onerror=function(){window.__cl=0};document.head.appendChild(s)}
+function initCloud(){if(!FB.apiKey||db||window.__cl)return;window.__cl=1;
   var b="https://www.gstatic.com/firebasejs/10.12.2/firebase-",n=0;
   loadJs(b+"app-compat.js",function(){["auth","firestore"].forEach(function(k){loadJs(b+k+"-compat.js",function(){if(++n===2)start()})})})}
 function start(){firebase.initializeApp(FB);db=firebase.firestore();
-  firebase.auth().onAuthStateChanged(function(u){user=u;ui();
-    if(u){setSt("☁️ Sincronizando…");db.collection("users").doc(u.uid).get().then(function(d){if(d.exists)merge(d.data().items);var c=cur;cur="me";save();cur=c;render()}).catch(function(){setSt("⚠️ Sin conexión")});listen()}
-    else{if(unsub){unsub();unsub=null}shared={};cur="me";picked=false;buildSel();render()}})}
+  firebase.auth().onAuthStateChanged(function(u){user=u;if(u){var em0=(u.email||"").toLowerCase();if(CU&&CU!==em0){shared={};dirty={};cur="me"}CU=em0;cacheS()}ui();
+    if(u){setSt("☁️ Sincronizando…");db.collection("users").doc(u.uid).get().then(function(d){if(d.exists)merge(d.data().items);var c=cur;cur="me";save();cur=c;render()}).catch(function(){setSt("⚠️ Sin conexión")});listen();listenS()}
+    else{if(unsub){unsub();unsub=null}if(unsubS){unsubS();unsubS=null}segs={};mapSeg=null;dirty={};CU="";cacheS();shared={};cur="me";picked=false;buildSel();render()}})}
 // Tutorial
-var TS=[["📍","Bienvenido","Aquí guardas lugares con su link de Google Maps oculto.\nTe muestro cómo en 9 pasos."],
+var TS=[["📍","Bienvenido","Aquí guardas lugares con su link de Google Maps oculto.\nTe muestro cómo en 10 pasos."],
 ["✍️","1. Agrega un nombre","Escribe el nombre del lugar arriba y toca Agregar.\nCon 📋 puedes pegar un texto que ya copiaste."],
 ["🔗","2. Pega el link","En Google Maps toca Compartir → Copiar enlace.\nVuelve aquí y toca 📋 Pegar link."],
 ["📝","3. Escribe una referencia","Anota dónde queda: “frente al parque”, “2.º piso”, etc.\nEs opcional y también se puede buscar."],
@@ -254,7 +365,8 @@ var TS=[["📍","Bienvenido","Aquí guardas lugares con su link de Google Maps o
 ["☁️","6. No pierdas nada","💾 Exportar guarda un respaldo en un archivo.\n☁️ Iniciar con Google guarda tus lugares en la nube."],
 ["👥","7. Listas compartidas","Inicia sesión con Google, toca ➕ Lista compartida y luego 👥 Miembros para invitar por correo.\nTodos los invitados ven y editan los mismos lugares."],
 ["🧭","8. Mejor ruta","Toca 🧭 Mejor ruta en un lugar para ver el camino en Google Maps.\nCon 🏁 Punto de partida eliges desde dónde sale la ruta."],
-["📦","9. Retiros pendientes","Toca 📦 Hay que retirar en un lugar: se resalta y sube al inicio para todas las cuentas de la lista.\nCuando se recoja, toca ✅ Ya se retiró."]];
+["📦","9. Retiros pendientes","Toca 📦 Hay que retirar en un lugar: se resalta y sube al inicio para todas las cuentas de la lista.\nCuando se recoja, toca ✅ Ya se retiró."],
+["📡","10. Seguimiento en vivo","Toca 📡 Seguimiento para pedirle a un motorizado que comparta su ubicación.\nÉl debe aceptar y pulsar “Compartir”, y puede detenerlo cuando quiera."]];
 var ti=0;
 function showT(){var s=TS[ti];$("tIc").textContent=s[0];$("tTi").textContent=s[1];$("tTx").textContent=s[2];
   $("tDots").innerHTML=TS.map(function(_,i){return '<i class="'+(i===ti?"a":"")+'"></i>'}).join("");
@@ -270,8 +382,8 @@ $("base").onclick=function(){var v=prompt("Punto de partida de las rutas.\nEscri
   try{if(v)localStorage.setItem("lugares_base",v);else localStorage.removeItem("lugares_base")}catch(e){}
   toast(v?"Punto de partida guardado":"Se usará tu ubicación actual")};
 var v=null;try{v=localStorage.getItem("lugares_tut")}catch(e){}if(!v)openT();
-load();render();ui();initCloud();
-if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){})}
+loadCache();load();render();ui();initCloud();
+if(!NATIVE&&"serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){})}
 })();
 </script>
 </body>
